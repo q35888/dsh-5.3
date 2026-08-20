@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta name="color-scheme" content="dark"/>
+<title>鹈鹕骑行 · Pelican on a Bicycle — 极致写实 2D</title>
+<style>
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#10131c;}
+  svg#scene{display:block;width:100vw;height:100vh;}
+  /* ------- 界面（自动淡出的玻璃拟态控件） ------- */
+  #hud{position:fixed;inset:0;pointer-events:none;font-family:"SF Pro Text","PingFang SC","Noto Sans SC",system-ui,sans-serif;
+       transition:opacity .6s ease;color:#f4ecdd;}
+  #hud.dim{opacity:.08}
+  #hud.dim:hover{opacity:1}
+  .title{position:absolute;top:22px;left:26px;letter-spacing:.12em;font-size:15px;font-weight:600;text-shadow:0 1px 8px rgba(0,0,0,.6)}
+  .title span{display:block;margin-top:5px;font-size:10.5px;font-weight:400;letter-spacing:.28em;opacity:.62}
+  .panel{position:absolute;left:26px;bottom:24px;display:flex;align-items:center;gap:14px;pointer-events:auto;
+         padding:11px 18px;border-radius:16px;background:rgba(16,18,28,.42);backdrop-filter:blur(10px);
+         border:1px solid rgba(255,236,200,.14);box-shadow:0 8px 30px rgba(0,0,0,.35)}
+  .panel button{pointer-events:auto;width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,236,200,.25);
+         background:rgba(255,236,200,.1);color:#f4ecdd;font-size:14px;cursor:pointer;transition:background .2s}
+  .panel button:hover{background:rgba(255,236,200,.22)}
+  .panel input[type=range]{width:150px;accent-color:#e8b04b;cursor:pointer}
+  .readout{font-size:12.5px;opacity:.9;min-width:150px;font-variant-numeric:tabular-nums}
+  .readout b{font-size:15px;color:#ffd98f;font-weight:600}
+  .hint{position:absolute;right:26px;bottom:26px;font-size:11px;letter-spacing:.08em;opacity:.55;text-shadow:0 1px 6px rgba(0,0,0,.7)}
+  noscript{color:#eee;font-family:sans-serif;padding:2em}
+</style>
+</head>
+<body>
+<svg id="scene" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- ===== 环境渐变 ===== -->
+    <linearGradient id="g-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0"   stop-color="#17264a"/><stop offset=".34" stop-color="#54537f"/>
+      <stop offset=".58" stop-color="#9a7a96"/><stop offset=".76" stop-color="#d99e7c"/>
+      <stop offset=".9"  stop-color="#f2c491"/><stop offset="1"  stop-color="#f8dda8"/>
+    </linearGradient>
+    <radialGradient id="g-sun" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#fff3d0" stop-opacity=".9"/><stop offset=".25" stop-color="#ffd98f" stop-opacity=".55"/>
+      <stop offset=".6" stop-color="#f2a768" stop-opacity=".22"/><stop offset="1" stop-color="#f2a768" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="g-water" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e8bd90"/><stop offset=".35" stop-color="#a99c9e"/>
+      <stop offset="1" stop-color="#75879a"/>
+    </linearGradient>
+    <linearGradient id="g-field" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#77754e"/><stop offset="1" stop-color="#585d43"/>
+    </linearGradient>
+    <linearGradient id="g-road" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4a4c55"/><stop offset=".5" stop-color="#3d3f47"/><stop offset="1" stop-color="#33353d"/>
+    </linearGradient>
+    <radialGradient id="g-cloud" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#f6e3cf" stop-opacity=".85"/><stop offset=".55" stop-color="#e9cdae" stop-opacity=".38"/>
+      <stop offset="1" stop-color="#e9cdae" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="g-shadow" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#0c0d14" stop-opacity=".5"/><stop offset=".7" stop-color="#0c0d14" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#0c0d14" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="g-vig" cx=".5" cy=".46" r=".75">
+      <stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#120d1c" stop-opacity=".5"/>
+    </radialGradient>
+    <linearGradient id="g-mist" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e8dcf0" stop-opacity="0"/>
+      <stop offset=".5" stop-color="#e8dcf0" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#e8dcf0" stop-opacity="0"/>
+    </linearGradient>
+    <!-- ===== 鹈鹕羽色 ===== -->
+    <linearGradient id="g-body" x1="520" y1="260" x2="900" y2="560" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fffdf8"/><stop offset=".55" stop-color="#efeae4"/><stop offset="1" stop-color="#cdc6d4"/>
+    </linearGradient>
+    <linearGradient id="g-wingp" x1="640" y1="330" x2="860" y2="470" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f7f3ec"/><stop offset="1" stop-color="#cfc8d5"/>
+    </linearGradient>
+    <linearGradient id="g-neck" x1="740" y1="240" x2="830" y2="340" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fbf8f2"/><stop offset="1" stop-color="#e2dbE4"/>
+    </linearGradient>
+    <linearGradient id="g-pouch" x1="820" y1="0" x2="880" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f6c447"/><stop offset=".5" stop-color="#efa040"/><stop offset="1" stop-color="#dd7487"/>
+    </linearGradient>
+    <linearGradient id="g-bill" x1="20" y1="-14" x2="120" y2="8" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#dcc3c6"/><stop offset=".6" stop-color="#cbb3c0"/><stop offset="1" stop-color="#c8a8ad"/>
+    </linearGradient>
+    <!-- ===== 单车材质 ===== -->
+    <linearGradient id="g-frame" x1="600" y1="380" x2="900" y2="700" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#39826a"/><stop offset=".5" stop-color="#215846"/><stop offset="1" stop-color="#173f33"/>
+    </linearGradient>
+    <linearGradient id="g-metal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#dfe4ea"/><stop offset=".5" stop-color="#a8b0ba"/><stop offset="1" stop-color="#79828e"/>
+    </linearGradient>
+    <linearGradient id="g-rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#eef1f5"/><stop offset=".55" stop-color="#b7bfc9"/><stop offset="1" stop-color="#848d99"/>
+    </linearGradient>
+    <linearGradient id="g-leather" x1="0" y1="440" x2="0" y2="470" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#c08c4a"/><stop offset="1" stop-color="#7c5426"/>
+    </linearGradient>
+  </defs>
+
+  <!-- ===================== 环境层（自远及近） ===================== -->
+  <rect id="skyR" x="-200" y="-50" width="2000" height="700" fill="url(#g-sky)"/>
+  <g id="sunG"><circle cx="1240" cy="520" r="230" fill="url(#g-sun)"/><circle cx="1240" cy="520" r="40" fill="#ffe9bd" opacity=".95"/></g>
+  <g id="birds"></g>
+  <g class="scroller" id="cloudsFar"  data-s="0.018" data-w="2600"></g>
+  <g class="scroller" id="cloudsNear" data-s="0.045" data-w="2600"></g>
+  <g class="scroller" id="mtnFar"     data-s="0.03"  data-w="1800"></g>
+  <g class="scroller" id="waterT"     data-s="0.06"  data-w="1800"></g>
+  <g class="scroller" id="mtnNear"    data-s="0.085" data-w="1800"></g>
+  <!-- 山脚雾气（柔化远景与近景衔接） -->
+  <rect x="0" y="522" width="1600" height="64" fill="url(#g-mist)"/>
+  <rect x="0" y="580" width="1600" height="58" fill="url(#g-mist)" opacity=".7"/>
+  <g class="scroller" id="grassT"     data-s="0.16"  data-w="1600"></g>
+  <!-- 近岸田野（静态基带，介于草滩与路基之间） -->
+  <rect x="0" y="655" width="1600" height="116" fill="url(#g-field)"/>
+  <g class="scroller" id="fenceT"     data-s="0.9"   data-w="1920"></g>
+  <!-- 路面（基准层） -->
+  <g id="roadBase">
+    <rect x="0" y="769" width="1600" height="131" fill="url(#g-road)"/>
+    <line x1="0" y1="775" x2="1600" y2="775" stroke="#d9c9a3" stroke-opacity=".3" stroke-width="3"/>
+    <line id="roadDash" x1="-100" y1="840" x2="1700" y2="840" stroke="#e9e0c6" stroke-opacity=".75"
+          stroke-width="9" stroke-dasharray="58 40 66 52 50 44" stroke-linecap="round"/>
+    <line x1="0" y1="897" x2="1600" y2="897" stroke="#e9e0c6" stroke-opacity=".16" stroke-width="3"/>
+  </g>
+  <g class="scroller" id="roadT" data-s="1" data-w="1600"></g>
+
+  <!-- 地面阴影 -->
+  <g id="shadowG">
+    <ellipse id="shadowMain" cx="775" cy="776" rx="285" ry="15" fill="url(#g-shadow)"/>
+    <ellipse id="shadowR" cx="640" cy="772" rx="46" ry="6.5" fill="#0c0d14" opacity=".4"/>
+    <ellipse id="shadowF" cx="942" cy="772" rx="46" ry="6.5" fill="#0c0d14" opacity=".4"/>
+  </g>
+
+  <!-- ===================== 单车 + 鹈鹕（同组，承受路面微振） ===================== -->
+  <g id="cycle">
+    <!-- 车轮：辐条/气门嘴随组旋转 -->
+    <g id="wheelR"></g>
+    <g id="wheelF"></g>
+    <!-- 远侧曲柄+踏板（在车架之后） -->
+    <g id="crankF"></g>
+    <!-- 远侧翅膀（车架之后） -->
+    <path id="wingF" fill="#8f8b9c" opacity=".5"
+      d="M 726,368 C 772,350 814,366 834,398 C 850,426 860,468 894,508 C 870,517 848,513 836,494 C 818,466 800,420 772,398 C 756,386 738,376 726,368 Z"/>
+    <!-- 远侧腿 -->
+    <g id="legF"></g>
+    <!-- 车架总成 -->
+    <g id="frame"></g>
+    <!-- 鹈鹕本体 -->
+    <g id="bodyG"></g>
+    <!-- 头（世界坐标，弹簧驱动） -->
+    <g id="headG"></g>
+    <!-- 近侧翅膀（前臂） -->
+    <g id="wingN"></g>
+    <!-- 近侧曲柄 -->
+    <g id="crankN"></g>
+    <!-- 近侧腿（最外侧：脚在最外） -->
+    <g id="legN"></g>
+  </g>
+
+  <g id="dustG"></g>
+  <g id="reedsT" class="scroller" data-s="1.28" data-w="1900"></g>
+  <g id="streaks"></g>
+  <g id="skel" visibility="hidden"></g>
+
+  <!-- 全局光罩与暗角 -->
+  <rect x="0" y="0" width="1600" height="900" fill="#ff9a4d" opacity=".14" style="mix-blend-mode:soft-light" pointer-events="none"/>
+  <rect x="0" y="0" width="1600" height="900" fill="url(#g-vig)" pointer-events="none"/>
+</svg>
+
+<div id="hud">
+  <div class="title">鹈鹕骑行<span>PELECANUS VELOCIPEDIS · 极致写实 2D</span></div>
+  <div class="panel">
+    <button id="btnPlay" title="暂停/播放">⏸</button>
+    <input id="rngSpeed" type="range" min="0.4" max="2.2" step="0.05" value="1"/>
+    <div class="readout"><b id="kmh">24</b> km/h · <b id="rpm">31</b> rpm</div>
+  </div>
+  <div class="hint">空格 暂停 · ↑↓ 速度 · D 骨骼 · H 隐藏界面</div>
+</div>
+<noscript>本页面需要启用 JavaScript。</noscript>
+
+<script>
+'use strict';
+/* =====================================================================
+   几何常量 —— 比例尺 ≈ 0.31 px/mm（700c 车轮外径 678mm → 半径 105px）
+   轮距 1010mm→302px · 五通下沉 70mm→22px · 曲柄 160mm→46px · 齿比 36:12
+===================================================================== */
+const G = {
+  RA:[640,664], FA:[942,664], BB:[766,686],      // 后轴 / 前轴 / 曲柄中心
+  rW:105, rCr:46, ringR:36, cogR:12,             // 轮半径 / 曲柄长 / 牙盘 / 飞轮
+  saddle:[700,452], hipN:[696,450], hipF:[684,444],
+  L1:104, L2:189,                                 // 羽腿(髋→踝,短) / 裸跗跖(踝→足,长)：鸟类比例
+  shoulder:[730,376], grip:[846,518], WL1:96, WL2:94,
+  headBase:[798,232], neckBase:[780,316],         // 头部枢轴 / 颈根
+  bodyC:[742,392],                                // 身体中心（呼吸/侧倾用）
+  gear: 36/12,                                    // 传动比 3.0（曲柄:车轮 转速反比）
+  v0: 850                                         // 基准前进速度 px/s
+};
+const NS='http://www.w3.org/2000/svg', TAU=Math.PI*2;
+const $=id=>document.getElementById(id);
+function el(tag,attrs,parent){const e=document.createElementNS(NS,tag);
+  for(const k in attrs)e.setAttribute(k,attrs[k]); if(parent)parent.appendChild(e); return e;}
+/* 可复现实例随机（环境纹理用） */
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);
+  t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}}
+
+/* ===================== 两连杆 IK：中间关节折向后方（鸟类踝关节形态） ===================== */
+function ik(hx,hy,tx,ty,L1,L2){
+  let dx=tx-hx, dy=ty-hy, d=Math.hypot(dx,dy);
+  d=Math.max(Math.abs(L1-L2)+.001, Math.min(L1+L2-.001, d));
+  const base=Math.atan2(dy,dx);
+  const a=Math.acos((L1*L1+d*d-L2*L2)/(2*L1*d));
+  const mAng=base+a;                                // +a → 关节指向弦的后方
+  return {mx:hx+L1*Math.cos(mAng), my:hy+L1*Math.sin(mAng)};
+}
+function P(x,y){return x.toFixed(1)+','+y.toFixed(1);}
+
+/* ===================== 车轮 ===================== */
+function buildWheel(id){
+  const [cx,cy]= id==='wheelR'?G.RA:G.FA;
+  const g=$(id), spin=el('g',{},g);
+  // 外胎 + 胎面 + 轮圈
+  el('circle',{cx,cy,r:106,fill:'none',stroke:'#3a4048','stroke-width':3,opacity:.5},spin);
+  el('circle',{cx,cy,r:104,fill:'none',stroke:'#262a30','stroke-width':12},spin);
+  el('circle',{cx,cy,r:109.5,fill:'none',stroke:'#171a1f','stroke-width':2,'stroke-dasharray':'3 4.5',opacity:.8},spin);
+  el('circle',{cx,cy,r:92,fill:'none',stroke:'url(#g-rim)','stroke-width':9},spin);
+  el('circle',{cx,cy,r:86,fill:'none',stroke:'#6d747c','stroke-width':1.5,opacity:.6},spin);
+  // 辐条：32 根，交替 ±6° 切向角（模拟 3 交叉编法）
+  for(let i=0;i<32;i++){
+    const b=i/32*TAU, t=b+(i%2?0.105:-0.105), far=i%3===2;
+    el('line',{x1:cx+14*Math.cos(b),y1:cy+14*Math.sin(b),x2:cx+90*Math.cos(t),y2:cy+90*Math.sin(t),
+      stroke:far?'#8b929b':'#cfd4da','stroke-width':far?1.4:1.9,opacity:far?.45:.85},spin);
+  }
+  el('rect',{x:cx+86,y:cy-2,width:9,height:4,rx:1,fill:'#9aa1a8',transform:`rotate(12 ${cx} ${cy})`},spin); // 气门嘴
+  el('circle',{cx,cy,r:13.5,fill:'none',stroke:'#6d747c','stroke-width':2,opacity:.9},g);  // 花鼓法兰
+  el('circle',{cx,cy,r:9,fill:'url(#g-metal)'},g);
+  el('circle',{cx,cy,r:4,fill:'#4c5157'},g);
+  return {spin,cx,cy};
+}
+const wheelR=buildWheel('wheelR'), wheelF=buildWheel('wheelF');
+
+/* ===================== 车架总成 ===================== */
+function buildFrame(){
+  const g=$('frame');
+  const tube=(d,w,c)=>el('path',{d,fill:'none',stroke:c||'url(#g-frame)','stroke-width':w,'stroke-linecap':'round'},g);
+  // 挡泥板（先画，位于车架之后）
+  el('path',{d:'M545,597 A116,116 0 0 1 735,597',fill:'none',stroke:'#ece2c8','stroke-width':8,opacity:.95},g);
+  el('path',{d:'M854.7,590.8 A114,114 0 0 1 1029.3,590.8',fill:'none',stroke:'#ece2c8','stroke-width':8,opacity:.95},g);
+  el('line',{x1:548,y1:602,x2:640,y2:664,stroke:'#8b9096','stroke-width':2.5},g);
+  el('line',{x1:733,y1:602,x2:640,y2:664,stroke:'#8b9096','stroke-width':2.5},g);
+  el('circle',{cx:556,cy:604,r:3.4,fill:'#c0392b'},g); // 尾反光片
+  // 前叉（带弧度）与后上叉 / 后下叉
+  tube('M886,570 C896,600 918,632 942,664',7);
+  tube('M884,570 C876,606 862,640 640,664',6);
+  tube('M766,686 L640,664',7);
+  // 三角主体
+  tube('M700,470 L766,686',9);                        // 座管
+  tube('M702,478 L880,532',8.5);                      // 上管
+  tube('M766,686 L884,572',9.5);                      // 下管
+  tube('M878,522 L888,578',12);                       // 头管
+  // 顶部暖金高光（迎着落日方向的上缘 rim light）
+  el('path',{d:'M700,467 L766,683 M702,474 L878,528 M766,683 L882,568',fill:'none',
+    stroke:'#ffd9a0','stroke-width':2,opacity:.4,'stroke-linecap':'round'},g);
+  // 头管奶油饰面 + 铜 lug
+  tube('M879,524 L887,576',5,'#e8dcc0');
+  [[766,686],[701,472],[879,524],[887,576]].forEach(p=>el('circle',{cx:p[0],cy:p[1],r:5.5,fill:'#d9c9a3',opacity:.75},g));
+  // 座杆 + 皮革车座
+  el('line',{x1:700,y1:472,x2:697,y2:452,stroke:'url(#g-metal)','stroke-width':6},g);
+  el('path',{d:'M742,447 C754,449 757,456 747,460 C726,468 682,469 668,461 C660,456 668,448 690,446 C708,445 728,446 742,447 Z',
+    fill:'url(#g-leather)'},g);
+  el('path',{d:'M726,450 C736,451 744,453 748,456',fill:'none',stroke:'#f4d9a8','stroke-width':2,opacity:.45},g);
+  [[674,462],[683,464],[692,465]].forEach(p=>el('circle',{cx:p[0],cy:p[1],r:1.7,fill:'#e6c07a'},g));
+  // 车把：复古后掠
+  el('path',{d:'M878,524 L873,501',fill:'none',stroke:'url(#g-metal)','stroke-width':8,'stroke-linecap':'round'},g);
+  el('path',{d:'M875,500 C901,493 908,505 897,519 C885,535 861,538 848,524',fill:'none',
+    stroke:'url(#g-metal)','stroke-width':6.5,'stroke-linecap':'round'},g);
+  el('path',{d:'M863,535 C853,533 846,527 845,519',fill:'none',stroke:'#a06a33','stroke-width':11,'stroke-linecap':'round'},g);
+  // 车铃 + 前灯
+  el('path',{d:'M864,494 a7,7 0 0 1 14,0 z',fill:'#d8b45c',stroke:'#8a6a2c','stroke-width':1},g);
+  el('rect',{x:884,y:550,width:17,height:11,rx:3,fill:'#b98b4a',stroke:'#6d4d22','stroke-width':1,
+    transform:'rotate(22 892 556)'},g);
+  el('circle',{cx:897,cy:556,r:3,fill:'#ffe9b0',opacity:.95},g);
+  // 刹车线
+  el('path',{d:'M868,505 C858,522 852,540 848,560',fill:'none',stroke:'#2c2f33','stroke-width':1.6,opacity:.65},g);
+  // ---- 传动：飞轮 + 牙盘 + 链条 ----
+  const cogD=el('circle',{cx:G.RA[0],cy:G.RA[1],r:G.cogR,fill:'none',stroke:'#8a9097','stroke-width':3,
+    'stroke-dasharray':'1.9 2.3'},g);
+  el('circle',{cx:G.RA[0],cy:G.RA[1],r:8,fill:'#7c838b'},g);
+  const ringD=el('circle',{cx:G.BB[0],cy:G.BB[1],r:G.ringR,fill:'none',stroke:'#8a9097','stroke-width':4,
+    'stroke-dasharray':'2.6 3.1'},g);
+  el('circle',{cx:G.BB[0],cy:G.BB[1],r:31,fill:'none',stroke:'#6d747c','stroke-width':2},g);
+  for(let i=0;i<5;i++){const a=i/5*TAU-Math.PI/2;                    // 盘爪
+    el('line',{x1:G.BB[0]+7*Math.cos(a),y1:G.BB[1]+7*Math.sin(a),x2:G.BB[0]+29*Math.cos(a),y2:G.BB[1]+29*Math.sin(a),
+      stroke:'#9aa1a8','stroke-width':5,'stroke-linecap':'round'},g);}
+  // 链条外切线（上紧下垂）
+  const c1=G.BB,r1=G.ringR,c2=G.RA,r2=G.cogR;
+  const dx=c2[0]-c1[0],dy=c2[1]-c1[1],D=Math.hypot(dx,dy),baseA=Math.atan2(dy,dx);
+  const al=Math.acos((r1-r2)/D);
+  const nTop=[Math.cos(baseA+al),Math.sin(baseA+al)], nBot=[Math.cos(baseA-al),Math.sin(baseA-al)];
+  const T1=[c1[0]+r1*nTop[0],c1[1]+r1*nTop[1]], T2=[c2[0]+r2*nTop[0],c2[1]+r2*nTop[1]];
+  const B1=[c1[0]+r1*nBot[0],c1[1]+r1*nBot[1]], B2=[c2[0]+r2*nBot[0],c2[1]+r2*nBot[1]];
+  el('path',{d:`M${P(T1[0],T1[1])} L${P(T2[0],T2[1])}`,stroke:'#14161a','stroke-width':9,opacity:.3,fill:'none'},g);
+  const chainTop=el('path',{d:`M${P(T2[0],T2[1])} L${P(T1[0],T1[1])}`,fill:'none'},g);
+  const chainBot=el('path',{d:`M${P(B1[0],B1[1])} Q${P((B1[0]+B2[0])/2,(B1[1]+B2[1])/2+6)} ${P(B2[0],B2[1])}`,fill:'none'},g);
+  [chainTop,chainBot].forEach(c=>{c.setAttribute('stroke','#43474e');c.setAttribute('stroke-width',9);});
+  const chainP=el('path',{d:chainTop.getAttribute('d')},g);           // 链销层（滚动）
+  const chainP2=el('path',{d:chainBot.getAttribute('d')},g);
+  [chainP,chainP2].forEach(c=>{c.setAttribute('stroke','#a7adb5');c.setAttribute('stroke-width',3.8);
+    c.setAttribute('stroke-dasharray','3.6 3.6');});
+  return {ringD,cogD,chainTop,chainBot,chainP,chainP2};
+}
+const chain=buildFrame();
+
+/* ===================== 曲柄组 ===================== */
+function buildCrank(id){
+  const g=$(id), rot=el('g',{},g);                     // 绕五通旋转
+  el('line',{x1:0,y1:0,x2:G.rCr,y2:0,stroke:'url(#g-metal)','stroke-width':7,'stroke-linecap':'round'},rot);
+  el('line',{x1:8,y1:-1.5,x2:G.rCr-3,y2:-1.5,stroke:'#eef1f5','stroke-width':1.4,opacity:.5},rot);
+  const ped=el('g',{transform:`translate(${G.rCr} 0)`},rot);       // 踏板（保持水平）
+  el('circle',{cx:0,cy:0,r:3.5,fill:'#565c63'},ped);
+  el('rect',{x:-16,y:-9,width:32,height:8,rx:2.5,fill:'#565c63',stroke:'#2f3339','stroke-width':1},ped);
+  [[-9,-11],[-2,-11],[5,-11],[11,-11]].forEach(p=>el('circle',{cx:p[0],cy:p[1],r:.9,fill:'#c9ced6'},ped));
+  el('rect',{x:-15,y:-8.6,width:7,height:5,rx:1,fill:'#e8a33d'},ped);   // 琥珀反光片
+  return {rot,ped};
+}
+const crankN=buildCrank('crankN'), crankF=buildCrank('crankF');
+$('crankN').setAttribute('transform',`translate(${G.BB[0]} ${G.BB[1]})`);
+$('crankF').setAttribute('transform',`translate(${G.BB[0]} ${G.BB[1]})`);
+
+/* ===================== 鹈鹕本体 ===================== */
+function buildBody(){
+  const g=$('bodyG');
+  // 尾羽（长短交错 + 覆尾羽过渡，可小幅度摆动）
+  const tail=el('g',{},g);
+  [[0,0,58,26,-8],[6,10,52,34,-2],[-4,-8,50,18,-14],[10,18,44,42,4],[-2,4,40,10,-20]].forEach((f,i)=>{
+    el('path',{d:`M0,0 C${-f[2]*.5},${f[3]*.15} ${-f[2]*.9},${f[3]*.6} ${-f[2]},${f[3]} C${-f[2]*.8},${f[3]*.45} ${-f[2]*.4},${f[3]*.1} 0,6 Z`,
+      fill:i===1?'#efe9e3':'#e4ded8',transform:`translate(${f[0]+652} ${f[1]+430}) rotate(${f[4]})`},tail);});
+  el('path',{d:'M652,420 C634,424 620,432 610,442 C624,436 640,432 656,430 Z',fill:'#f3eee7',opacity:.9},tail); // 覆尾羽
+  el('path',{d:'M652,424 C630,432 612,446 604,462 C616,450 634,440 654,436 Z',fill:'#3f3d47'},tail);
+  // 躯干主体（底部略压扁：体重压在车座上）
+  el('path',{d:'M 788,318 C 838,338 862,382 856,428 C 852,462 828,472 800,472 C 762,474 724,474 700,466 C 664,456 640,436 636,414 C 630,392 646,360 678,336 C 706,316 754,306 788,318 Z',
+    fill:'url(#g-body)'},g);
+  // 坐垫接触阴影（承重暗示）
+  el('ellipse',{cx:702,cy:464,rx:34,ry:10,fill:'#6b5a4a',opacity:.3},g);
+  // 翼根肩羽丘（翅膀从躯干"长出来"的体积过渡）
+  el('path',{d:'M 712,352 C 736,336 768,332 792,342 C 778,352 758,358 738,360 C 726,360 716,357 712,352 Z',
+    fill:'url(#g-body)'},g);
+  el('path',{d:'M 718,354 q26,-14 58,-9 M 724,360 q22,-8 46,-4',fill:'none',stroke:'#c6bfc9','stroke-width':1.5,opacity:.6},g);
+  // 腹部投影 + 背部暖金受光（迎落日）
+  el('path',{d:'M 700,466 C 724,474 762,474 800,472 C 828,472 852,462 856,428 C 858,452 850,472 826,480 C 792,489 734,487 704,475 C 690,470 686,464 700,466 Z',
+    fill:'#b7b0c2',opacity:.42},g);
+  el('path',{d:'M 690,336 C 720,318 762,308 792,318',fill:'none',stroke:'#ffe2ae','stroke-width':6,opacity:.65,'stroke-linecap':'round'},g);
+  // 背阴侧冷色环境光（天光反射）
+  el('path',{d:'M 852,430 C 850,458 828,470 800,472',fill:'none',stroke:'#9b8ec4','stroke-width':7,opacity:.2,'stroke-linecap':'round'},g);
+  // 折叠翅膀覆羽面板
+  el('path',{d:'M 700,344 C 748,326 806,338 828,378 C 842,406 838,442 818,462 C 790,470 750,470 726,458 C 706,448 692,424 696,396 Z',
+    fill:'url(#g-wingp)'},g);
+  for(let i=0;i<6;i++){const t=i/5.5;                              // 覆羽弧线
+    const x=712+t*112, y=352+t*10+Math.sin(t*3.1)*-6;
+    el('path',{d:`M${x},${y} q34,${26+t*14} 74,${18+t*12}`,fill:'none',stroke:'#c6bfc9','stroke-width':1.6,opacity:.55},g);}
+  // 黑色初级飞羽（白鹈鹕特征）
+  el('path',{d:'M 664,420 C 686,452 718,466 748,468 C 720,478 680,466 658,438 Z',fill:'#3f3d47'},g);
+  for(let i=0;i<4;i++)el('line',{x1:668+i*7,y1:426+i*8,x2:660+i*20,y2:462+i*4,stroke:'#2b2933','stroke-width':1.2,opacity:.6},g);
+  // 颈根蓬羽 + 喇叭口过渡（颈→胸肌衔接）
+  el('path',{d:'M 812,336 C 826,346 838,358 844,372 C 828,360 810,350 796,344 Z',fill:'url(#g-body)'},g);
+  [[782,318,14],[796,326,10],[770,326,11]].forEach(p=>
+    el('circle',{cx:p[0],cy:p[1],r:p[2],fill:'#fbf8f2',opacity:.85},g));
+  // 胸前羽纹
+  el('path',{d:'M 812,360 q22,20 26,48 M 796,352 q20,26 22,58',fill:'none',stroke:'#d9d2dd','stroke-width':1.6,opacity:.5},g);
+  // 颈（S 形锥形带，带二次弯折的"蛇颈"感）
+  const neck=el('path',{d:'M 758,336 C 740,308 738,270 758,254 C 770,244 784,232 801,221 L 826,236 C 817,246 811,254 807,264 C 798,285 802,310 812,342 C 796,334 776,334 758,336 Z',
+    fill:'url(#g-neck)'},g);
+  el('path',{d:'M 764,328 C 750,302 750,272 766,256',fill:'none',stroke:'#cfc7d6','stroke-width':3,opacity:.5},g);
+  // 髋部蓬裤（盖住腿根与车座衔接）
+  const pantN=el('g',{},g), pantF=el('g',{},g);
+  [[0,0,27],[14,8,19],[-12,10,17]].forEach(p=>el('circle',{cx:G.hipN[0]+p[0],cy:G.hipN[1]+p[1],r:p[2],fill:'#f6f2ec'},pantN));
+  [[0,-2,21],[12,6,15]].forEach(p=>el('circle',{cx:G.hipF[0]+p[0],cy:G.hipF[1]+p[1],r:p[2],fill:'#ddd6e0'},pantF));
+  return {tail,pantN,pantF};
+}
+const body=buildBody();
+
+function buildHead(){
+  const g=$('headG');
+  // 头骨 + 后脑羽冠（长短错落、角度分散）
+  el('path',{d:'M-22,-10 C-20,-26 -4,-34 10,-28 C22,-24 26,-14 24,-6 C22,4 12,10 0,10 C-10,10 -20,2 -22,-10 Z',
+    fill:'url(#g-body)'},g);
+  const crest=el('g',{},g);
+  [['M-18,-16 C-32,-22 -46,-22 -58,-14 C-45,-16 -32,-12 -22,-10 Z',-6],
+   ['M-15,-22 C-24,-34 -38,-40 -52,-40 C-40,-34 -28,-26 -18,-18 Z',-14],
+   ['M-11,-25 C-14,-36 -22,-46 -34,-50 C-26,-42 -18,-32 -13,-22 Z',-24]].forEach(f=>
+    el('path',{d:f[0],fill:'#efe9e3',transform:`rotate(${f[1]} -20 -20)`},crest));
+  // 喉囊（松弛下垂的大水滴囊，内藏鱼）—— 单独成组做次级抖动
+  const pouch=el('g',{},g);
+  el('path',{d:'M12,2 C50,-1 96,1 142,5 C137,24 118,44 92,52 C66,58 42,52 28,38 C18,27 11,13 12,2 Z',
+    fill:'url(#g-pouch)'},pouch);
+  el('path',{d:'M92,52 C104,46 114,36 121,24 C114,40 104,50 92,52 Z',fill:'#e8879b',opacity:.45},pouch); // 鱼鼓包
+  el('path',{d:'M34,12 C56,20 76,23 98,20',fill:'none',stroke:'#c76b4e','stroke-width':1.4,opacity:.4},pouch);
+  el('path',{d:'M48,9 C66,14 84,16 102,14',fill:'none',stroke:'#f8d98c','stroke-width':1.6,opacity:.5},pouch);
+  el('path',{d:'M64,7 C78,11 94,12 110,10',fill:'none',stroke:'#c76b4e','stroke-width':1.1,opacity:.3},pouch);
+  const fish=el('g',{transform:'translate(126 15) rotate(24)'},pouch);
+  el('path',{d:'M0,0 L17,-11 L12,-1 L19,9 L2,8 Z',fill:'#8fa7bb',stroke:'#6c8397','stroke-width':1},fish);
+  el('path',{d:'M2,2 L13,-4',stroke:'#5f7688','stroke-width':1,opacity:.7},fish);
+  // 上喙（延长 40%，沙脊线 + 端钩）
+  el('path',{d:'M20,-10 C60,-15 116,-11 150,1 C156,3 156,9 149,9 C143,10 138,8 128,7 C92,5 52,4 20,2 Z',fill:'url(#g-bill)'},g);
+  el('path',{d:'M24,-9 C64,-13 118,-9 145,1',fill:'none',stroke:'#ffe9c2','stroke-width':2.2,opacity:.85},g);
+  el('path',{d:'M140,-4 C150,-3 155,6 146,11 C152,4 149,-3 139,-1 Z',fill:'#a04d3f'},g); // 醒目的喙端钩
+  // 眼（下移至头中线附近；眼圈裸皮 + 虹膜 + 瞬膜眨眼）
+  el('ellipse',{cx:0,cy:-8,rx:9.5,ry:7,fill:'#e5b3a6',opacity:.9,transform:'rotate(-12 0 -8)'},g);
+  el('circle',{cx:.6,cy:-8,r:4.8,fill:'#f3ecd8'},g);
+  el('circle',{cx:1.1,cy:-7.7,r:2.2,fill:'#1c1a17'},g);
+  el('circle',{cx:-.6,cy:-9.4,r:.9,fill:'#fff',opacity:.95},g);
+  const lid=el('g',{},g);
+  el('ellipse',{cx:0,cy:-8,rx:5.8,ry:5.2,fill:'#e8b7ad'},lid);
+  // 头顶受光（暖金 rim）
+  el('path',{d:'M-16,-22 C-8,-30 4,-32 12,-27',fill:'none',stroke:'#ffe2ae','stroke-width':3.5,opacity:.75},g);
+  return {crest,pouch,fish,lid};
+}
+const head=buildHead();
+
+/* ===================== 腿（程序化，两套：近/远） ===================== */
+function buildLeg(id,dark){
+  const g=$(id);
+  const c=dark?{pant:'#cfc7d4',thigh:'#d8d2da',tar:'#333c48',foot:'#333c46',knob:'#3d4650'}
+              :{pant:'#f6f2ec',thigh:'#ece7e0',tar:'#46525f',foot:'#4e5866',knob:'#5d6774'};
+  const st=dark?{'stroke':'#8d8698','stroke-width':1}:{};
+  const pant=el('circle',{cx:0,cy:0,r:27,fill:c.pant,...st},g);
+  const thigh=el('path',{fill:c.thigh,...st},g);        // 锥形羽腿（髋宽→踝窄）
+  const thighHi=el('path',{fill:'#fdfbf7',opacity:.65},g);
+  const ank=el('circle',{r:7,fill:c.knob,...st},g);
+  const tar=el('line',{stroke:c.tar,'stroke-width':11.5,'stroke-linecap':'round'},g);   // 裸跗跖（深灰蓝）
+  const skirt=el('ellipse',{rx:11,ry:8,fill:c.thigh,...st},g);  // 踝上羽裙：强化羽/裸分界
+  const ticks=el('g',{stroke:'#9aa4b1','stroke-width':1.5,opacity:.9},g);
+  for(let i=-1;i<=1;i++)el('line',{x1:-3.5,y1:i*16,x2:3.5,y2:i*16},ticks);             // 横鳞
+  const foot=el('g',{},g);
+  const fs=el('g',{transform:'scale(1.5)'},foot);        // 放大的蹼足
+  // 全蹼足：三前趾 + 扇贝形蹼缘（后缘内凹缺口是蹼类的标志）
+  el('path',{d:'M0,0 C8,-4 18,-5 28,-4 C38,-3 48,-1 57,2 C52,3 49,5 47,7 C51,9 54,11 56,14 C51,15 48,17 46,18 C50,20 52,22 51,25 C44,26 30,24 18,20 C8,17 2,10 0,0 Z',
+    fill:c.foot,...st},fs);
+  el('path',{d:'M0,2 C-6,4 -9,8 -10,12 C-7,12 -3,9 0,6 Z',fill:c.foot,...st},fs);      // 后趾
+  el('path',{d:'M6,4 L53,4 M6,7 L52,13 M6,10 L48,22',stroke:'#2c333d','stroke-width':2,opacity:.85,fill:'none'},fs); // 趾射线
+  el('path',{d:'M4,6 C20,10 36,11 50,8',stroke:'#828c9a','stroke-width':1.5,opacity:.5,fill:'none'},fs);             // 蹼面高光
+  return {pant,thigh,thighHi,ank,tar,skirt,ticks,foot};
+}
+const legN=buildLeg('legN',false), legF=buildLeg('legF',true);
+
+/* ===================== 近侧翅膀（握把的前臂翼） ===================== */
+function buildWing(){
+  const g=$('wingN');
+  const arm=el('path',{fill:'url(#g-wingp)'},g);
+  const armEdge=el('path',{fill:'none',stroke:'#c6bfc9','stroke-width':1.4,opacity:.7},g);
+  const coverts=el('path',{fill:'none',stroke:'#c6bfc9','stroke-width':1.6,opacity:.6},g);
+  const prim=el('g',{},g);                              // 初级飞羽：垂覆在车把前侧
+  for(let i=0;i<6;i++){
+    const a=-72+i*13, len=40+((i*7)%3)*8;
+    el('path',{d:`M0,0 C${len*.5},${len*.2} ${len*.85},${len*.55} ${len},${len*.95} C${len*.7},${len*.5} ${len*.3},${len*.15} -4,8 Z`,
+      fill:i%2?'#efe9e3':'#e2dcE4',stroke:'#c9c2cf','stroke-width':.8,transform:`rotate(${a})`},prim);
+  }
+  const pin=el('g',{},g);                               // 翼指：扣住握把的 3 根羽指
+  [[10,-8],[24,2],[34,12]].forEach(o=>
+    el('path',{d:`M0,0 C8,${o[1]*.4} 14,${o[1]} 18,${o[1]*1.3}`,fill:'none',stroke:'#efe9e3',
+      'stroke-width':4.5,'stroke-linecap':'round',transform:`translate(${o[0]} ${o[1]*.2})`},pin));
+  el('path',{d:'M-9,-6 L12,-11 L15,2 Z',fill:'#e8e2dc'},prim);   // 腕部小翼羽（随初级羽组）
+  return {arm,armEdge,coverts,prim,pin};
+}
+const wingN=buildWing();
+
+/* ===================== 环境程序化生成 ===================== */
+const rnd=mulberry32(20240607);
+function tile(id,fn,w,hint){
+  const g=$(id), t=el('g',{},g);
+  fn(t);
+  const c=t.cloneNode(true); c.setAttribute('transform',`translate(${w} 0)`); g.appendChild(c);
+  return g;
+}
+/* 远山（正弦叠加，保证周期无缝） */
+tile('mtnFar',t=>{
+  let d='M0,600'; for(let x=0;x<=1800;x+=30){const y=514+16*Math.sin(TAU*3*x/1800+.7)+9*Math.sin(TAU*7*x/1800+2.1)+5*Math.sin(TAU*13*x/1800+4.2);d+=` L${x},${y.toFixed(1)}`;}
+  d+=' L1800,600 Z'; el('path',{d,fill:'#9b8fae',opacity:.9},t);
+},1800);
+tile('waterT',t=>{
+  el('rect',{x:0,y:545,width:1800,height:53,fill:'url(#g-water)'},t);
+  for(let i=0;i<34;i++){const x=rnd()*1800,y=548+rnd()*44;
+    el('line',{x1:x,y1:y,x2:x+6+rnd()*16,y2:y,stroke:'#ffe6b8',opacity:.0,'data-g':1,
+      'stroke-width':1.4},t);}
+  for(let i=0;i<12;i++)el('line',{x1:rnd()*1800,y1:552+rnd()*40,x2:0,y2:0,stroke:'#c9b7c4',
+    opacity:.25,'stroke-width':1.2,'data-rp':1,transform:`translate(0 0)`},t);
+  t.querySelectorAll('[data-rp]').forEach((e,i)=>{const y=552+((i*37)%40);const x=(i*167)%1800;
+    e.setAttribute('x1',x);e.setAttribute('x2',x+30+(i*13)%40);e.setAttribute('y1',y);e.setAttribute('y2',y);});
+},1800);
+tile('mtnNear',t=>{
+  let d='M0,640'; for(let x=0;x<=1800;x+=26){const y=536+12*Math.sin(TAU*4*x/1800+1.9)+7*Math.sin(TAU*9*x/1800+.4)+4*Math.sin(TAU*17*x/1800+3.3);d+=` L${x},${y.toFixed(1)}`;}
+  d+=' L1800,640 Z'; el('path',{d,fill:'#6e7a86',opacity:.95},t);
+},1800);
+tile('grassT',t=>{
+  let d='M0,660'; for(let x=0;x<=1600;x+=16){const y=612+6*Math.sin(TAU*11*x/1600+2)+3*Math.sin(TAU*29*x/1600);d+=` L${x},${y.toFixed(1)}`;}
+  d+=' L1600,660 L0,660 Z'; el('path',{d,fill:'#4f5b3d'},t);
+  for(let i=0;i<90;i++){const x=rnd()*1600,y=614+rnd()*40;
+    el('path',{d:`M${x},${y} q${rnd()*4-2},-6 ${rnd()*4-2},-11`,stroke:'#3c4630','stroke-width':1.2,fill:'none',opacity:.8},t);}
+},1600);
+tile('fenceT',t=>{
+  for(let i=0;i<8;i++){const x=i*240+70;
+    el('rect',{x:x-3,y:690,width:6,height:66,fill:'#4a3f33',opacity:.92},t);
+    el('rect',{x:x-2,y:690,width:2.4,height:66,fill:'#6a5a48',opacity:.5},t);}
+  el('rect',{x:0,y:698,width:1920,height:4.5,fill:'#4a3f33',opacity:.88},t);
+  el('rect',{x:0,y:722,width:1920,height:4.5,fill:'#4a3f33',opacity:.8},t);
+},1920);
+tile('roadT',t=>{
+  for(let i=0;i<380;i++){const x=rnd()*1600,y=772+rnd()*126,r=.6+rnd()*1.8;
+    el('circle',{cx:x,cy:y,r,fill:rnd()>.5?'#5a5d66':'#2c2e35',opacity:.5},t);}
+  for(let i=0;i<7;i++){const x=rnd()*1600,y=790+rnd()*95;
+    el('path',{d:`M${x},${y} l${20+rnd()*60},${rnd()*8-4} l${10+rnd()*30},${rnd()*6-3}`,stroke:'#232529','stroke-width':1.2,fill:'none',opacity:.5},t);}
+},1600);
+tile('reedsT',t=>{
+  for(let c=0;c<16;c++){
+    const bx=c*118+ (rnd()*70-35), n=2+Math.floor(rnd()*4);
+    for(let i=0;i<n;i++){
+      const x=bx+rnd()*34-17, h=80+rnd()*135, lean=rnd()*26-20, top=905-h;  // 整体向左风偏
+      el('path',{d:`M${x},905 Q${x+lean*.4},${905-h*.55} ${x+lean},${top}`,stroke:'#1c2028','stroke-width':2.2+rnd()*1.8,fill:'none'},t);
+      if(rnd()>.55){const w=5+rnd()*2.5;
+        el('rect',{x:x+lean-w/2,y:top-24,width:w,height:27,rx:w/2,fill:'#6b4a2f'},t);
+        el('line',{x1:x+lean,y1:top-24,x2:x+lean+1,y2:top-36,stroke:'#1c2028','stroke-width':1.4},t);
+        el('rect',{x:x+lean-w/2,y:top-24,width:w/2.5,height:27,rx:w/2,fill:'#86603f',opacity:.5},t);}
+      if(rnd()>.4)el('path',{d:`M${x},880 Q${x+lean-26},${880-h*.4} ${x+lean-40},${880-h*.62} Q${x+lean-14},${880-h*.3} ${x},892 Z`,fill:'#20242c',opacity:.9},t);
+      if(rnd()>.72)el('path',{d:`M${x+4},905 L${x+lean*.7+3},${905-h*.4}`,stroke:'#242830','stroke-width':2,opacity:.8},t); // 折断的短秆
+    }
+  }
+},1900);
+/* 云（双层视差；含碎絮高云与明暗体积） */
+function buildClouds(id,seed,n,streak){
+  const r=mulberry32(seed);
+  tile(id,t=>{
+    if(streak)for(let i=0;i<3;i++){                              // 高空卷云
+      el('ellipse',{cx:r()*2600,cy:60+r()*120,rx:180+r()*160,ry:6+r()*6,fill:'#e8d8ea',opacity:.16},t);}
+    for(let i=0;i<n;i++){
+      const cx=r()*2600,cy=120+r()*230,s=.7+r();
+      const cg=el('g',{transform:`translate(${cx} ${cy}) scale(${s})`},t);
+      for(let j=0;j<6;j++)el('ellipse',{cx:(r()-.5)*190,cy:(r()-.5)*26,rx:46+r()*52,ry:15+r()*12,fill:'url(#g-cloud)',opacity:.5+r()*.35},cg);
+      el('ellipse',{cx:(r()-.5)*80,cy:-10-r()*8,rx:40+r()*40,ry:9,fill:'#fff2dc',opacity:.5},cg);  // 顶面受光
+      el('ellipse',{cx:0,cy:16,rx:80,ry:11,fill:'#b9aed0',opacity:.25},cg);                        // 底面阴影
+    }
+  },2600);
+}
+buildClouds('cloudsFar',11,4,true); buildClouds('cloudsNear',23,3,false);
+/* 远方雁阵 */
+const birdList=[];
+(function(){
+  const g=$('birds'),r=mulberry32(99);
+  for(let i=0;i<6;i++){
+    const x=180+r()*420,y=110+r()*120;
+    const bg=el('g',{transform:`translate(${x} ${y})`},g);
+    el('path',{d:'M-9,0 Q-4,-5 0,0 Q4,-5 9,0',fill:'none',stroke:'#3a3f55','stroke-width':1.6,'stroke-linecap':'round'},bg);
+    birdList.push({g:bg,x,y,ph:r()*TAU});
+  }
+})();
+/* 扬尘粒子池 + 风掠光条 */
+const dust=[];
+(function(){const g=$('dustG');
+  for(let i=0;i<14;i++){const c=el('circle',{r:2+Math.random()*3,fill:'#8a7a62',opacity:0},g);dust.push({c,life:-i*.12});}})();
+const streaks=[];
+(function(){const g=$('streaks');
+  for(let i=0;i<3;i++){const l=el('line',{y1:300+i*95,y2:300+i*95,stroke:'#fff','stroke-width':1.6,opacity:0},g);
+    streaks.push({l,x:1400+i*260});}})();
+
+/* ===================== 调试骨骼层 ===================== */
+const skel={lines:[],dots:[]};
+(function(){const g=$('skel');
+  for(let i=0;i<3;i++)skel.lines.push(el('line',{stroke:'#20e0b0','stroke-width':2,opacity:.85},g));
+  for(let i=0;i<8;i++)skel.dots.push(el('circle',{r:4,fill:'#ffd23e',stroke:'#083',opacity:.95},g));})();
+
+/* ===================== 动画主循环 ===================== */
+const scrollLayers=[...document.querySelectorAll('.scroller')].map(g=>({g,s:+g.dataset.s,w:+g.dataset.w,x:0}));
+const glitter=[...$('waterT').querySelectorAll('[data-g]')].map(e=>({e,f:1.5+rnd()*3,ph:rnd()*TAU}));
+let speed=1,paused=false,thW=0,thC=0,worldX=0,chainX=0,t=0,last=0,blinkT=2.2,lidV=0;
+const headS={x:0,y:0,vx:0,vy:0};           // 头部弹簧（追随身体起伏）
+const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
+if(reduceMotion)speed=.5;
+
+function update(dt){
+  const v=G.v0*speed;
+  const wW=v/G.rW, wC=wW/G.gear;            // 车轮/曲柄角速度（严格按传动比耦合）
+  thW+=wW*dt; thC+=wC*dt; worldX+=v*dt; chainX+=wC*G.ringR*dt;
+  t+=dt;
+
+  /* ---- 视差层滚动 ---- */
+  scrollLayers.forEach(L=>{L.x=(worldX*L.s)%L.w; L.g.setAttribute('transform',`translate(${-L.x} 0)`);});
+  $('roadDash').setAttribute('stroke-dashoffset',-worldX);
+
+  /* ---- 车轮 / 曲柄 / 链条 ---- */
+  wheelR.spin.setAttribute('transform',`rotate(${thW*180/Math.PI} ${wheelR.cx} ${wheelR.cy})`);
+  wheelF.spin.setAttribute('transform',`rotate(${thW*180/Math.PI} ${wheelF.cx} ${wheelF.cy})`);
+  const degC=thC*180/Math.PI, degF=degC+180;
+  crankN.rot.setAttribute('transform',`rotate(${degC})`);
+  crankN.ped.setAttribute('transform',`translate(${G.rCr} 0) rotate(${-degC})`);
+  crankF.rot.setAttribute('transform',`rotate(${degF})`);
+  crankF.ped.setAttribute('transform',`translate(${G.rCr} 0) rotate(${-degF})`);
+  const chainOff=-chainX;
+  [chain.chainP,chain.chainP2,chain.chainTop,chain.chainBot].forEach(p=>p.setAttribute('stroke-dashoffset',chainOff));
+  chain.ringD.setAttribute('stroke-dashoffset',-(thC*G.ringR));
+  chain.cogD.setAttribute('stroke-dashoffset',-(thW*G.cogR));
+
+  /* ---- 骑手动力学：踏频起伏 / 摇摆 / 呼吸 / 路面微振 ---- */
+  const effort=.4+speed*.6;
+  const bob=-(4.5*effort)*Math.cos(2*thC+.7);
+  const sway=2.2*effort*Math.sin(thC);
+  const roll=1.1*effort*Math.sin(thC)+2.5;               // 基础 +2.5° 前倾：骑行发力姿态
+  const vib=Math.sin(t*17.3)*.5+Math.sin(t*29.7)*.3+Math.sin(t*7.1)*.4;
+  $('cycle').setAttribute('transform',`translate(0 ${vib.toFixed(2)})`);
+  const br=1+.01*Math.sin(t*1.15);                      // 呼吸
+  $('bodyG').setAttribute('transform',
+    `translate(${sway.toFixed(2)} ${(bob).toFixed(2)}) translate(${G.bodyC[0]} ${G.bodyC[1]}) rotate(${roll.toFixed(2)}) scale(1 ${(br).toFixed(4)}) translate(${-G.bodyC[0]} ${-G.bodyC[1]})`);
+
+  /* ---- 双腿 IK（脚锁定踏板，髋随身体起伏；锥形羽腿 + 裸跗跖） ---- */
+  function taper(hx,hy,qx,qy,w0,w1){                   // 两端渐缩的四边形带
+    const dx=qx-hx,dy=qy-hy,l=Math.hypot(dx,dy)||1,nx=-dy/l,ny=dx/l;
+    return `M${P(hx+nx*w0,hy+ny*w0)} L${P(qx+nx*w1,qy+ny*w1)} L${P(qx-nx*w1,qy-ny*w1)} L${P(hx-nx*w0,hy-ny*w0)} Z`;
+  }
+  function legRun(R,hip,phase){
+    const px=G.BB[0]+G.rCr*Math.cos(thC+phase), py=G.BB[1]+G.rCr*Math.sin(thC+phase);
+    const fx=px-4, fy=py-12;                             // 足跟位于踏板上方
+    const hx=hip[0]+sway, hy=hip[1]+bob;
+    const {mx,my}=ik(hx,hy,fx,fy,G.L1,G.L2);
+    R.pant.setAttribute('cx',hx);R.pant.setAttribute('cy',hy-4);
+    R.thigh.setAttribute('d',taper(hx,hy,mx,my,16,7.5));
+    R.thighHi.setAttribute('d',taper(hx,hy,mx,my,9,3.5));
+    R.ank.setAttribute('cx',mx);R.ank.setAttribute('cy',my);
+    R.tar.setAttribute('x1',mx);R.tar.setAttribute('y1',my);
+    R.tar.setAttribute('x2',fx);R.tar.setAttribute('y2',fy);
+    R.skirt.setAttribute('cx',mx);R.skirt.setAttribute('cy',my-2);
+    const ang=Math.atan2(fy-my,fx-mx)*180/Math.PI;
+    R.ticks.setAttribute('transform',`translate(${(mx+fx)/2} ${(my+fy)/2}) rotate(${ang})`);
+    const pitch=7*Math.sin(thC+phase+.6);
+    R.foot.setAttribute('transform',`translate(${fx} ${fy}) rotate(${pitch.toFixed(1)})`);
+    return {hx,hy,mx,my,fx,fy};
+  }
+  const jN=legRun(legN,G.hipN,0), jF=legRun(legF,G.hipF,Math.PI);
+
+  /* ---- 近侧翅膀 IK（肩随身体，翼尖握把固定）：肩宽 24 → 肘 13 → 腕 7 ---- */
+  const sx=G.shoulder[0]+sway, sy=G.shoulder[1]+bob;
+  const w=ik(sx,sy,G.grip[0],G.grip[1],G.WL1,G.WL2);
+  function off(px,py,qx,qy,wid){const dx=qx-px,dy=qy-py,l=Math.hypot(dx,dy)||1;return[-dy/l*wid,dx/l*wid];}
+  const [ax,ay]=off(sx,sy,w.mx,w.my,24),[bx,by]=off(w.mx,w.my,G.grip[0],G.grip[1],13),[cx2,cy2]=off(w.mx,w.my,G.grip[0],G.grip[1],7);
+  wingN.arm.setAttribute('d',
+    `M${P(sx+ax,sy+ay)} L${P(w.mx+bx,w.my+by)} L${P(G.grip[0]+cx2,G.grip[1]+cy2)} L${P(G.grip[0]-cx2,G.grip[1]-cy2)} L${P(w.mx-bx,w.my-by)} L${P(sx-ax,sy-ay)} Z`);
+  wingN.armEdge.setAttribute('d',`M${P(sx-ax,sy-ay)} L${P(w.mx-bx,w.my-by)} L${P(G.grip[0]-cx2,G.grip[1]-cy2)}`);
+  wingN.coverts.setAttribute('d',
+    `M${P(sx*.35+w.mx*.65,sy*.35+w.my*.65-16)} q16,12 26,32 M${P(sx*.1+w.mx*.9,sy*.1+w.my*.9-13)} q14,10 24,28`);
+  wingN.prim.setAttribute('transform',`translate(${G.grip[0]} ${G.grip[1]-5}) rotate(${(-6*Math.sin(t*3.1)).toFixed(2)})`);
+  wingN.pin.setAttribute('transform',`translate(${G.grip[0]-16} ${G.grip[1]+6}) rotate(${(-4*Math.sin(t*3.1+1)).toFixed(2)})`);
+
+  /* ---- 头部弹簧追随（略欠阻尼 → 轻微过冲） ---- */
+  const k=90,c2=9, tx=sway*.6, ty=bob*.55+vib*.5;
+  headS.vx+=(k*(tx-headS.x)-c2*headS.vx)*dt; headS.vy+=(k*(ty-headS.y)-c2*headS.vy)*dt;
+  headS.x+=headS.vx*dt; headS.y+=headS.vy*dt;
+  const hx=G.headBase[0]+headS.x, hy=G.headBase[1]+headS.y;
+  const tilt=-headS.x*.14;
+  $('headG').setAttribute('transform',`translate(${hx.toFixed(1)} ${hy.toFixed(1)}) rotate(${tilt.toFixed(2)})`);
+  head.crest.setAttribute('transform',`rotate(${(2.5*Math.sin(t*3.2)).toFixed(2)} -20 -20)`);
+  // 喉囊/鱼尾次级运动：延迟追随头部加速度
+  const jig=.5+effort*.5;
+  head.pouch.setAttribute('transform',`translate(14 2) rotate(${(1.6*jig*Math.sin(2*thC+1.4)).toFixed(2)}) scale(1 ${(1+.045*jig*Math.sin(2*thC+.9)).toFixed(3)}) translate(-14 -2)`);
+  head.fish.setAttribute('transform',`translate(108 12) rotate(${(24+5*Math.sin(t*7.3)).toFixed(1)})`);
+  // 眨眼（瞬膜，以眼上缘为折点）
+  blinkT-=dt;
+  let lid=0;
+  if(blinkT<0){lid=Math.sin(Math.min(1,-blinkT/.16)*Math.PI); if(blinkT<-.16)blinkT=2.4+Math.random()*4;}
+  head.lid.setAttribute('visibility',lid>.03?'visible':'hidden');
+  head.lid.setAttribute('transform',`translate(2 -20) scale(1 ${lid.toFixed(2)}) translate(-2 20)`);
+  // 尾羽摆动
+  body.tail.setAttribute('transform',`rotate(${(2.5*Math.sin(t*2.1)+1*Math.cos(2*thC)).toFixed(2)} 652 432)`);
+
+  /* ---- 阴影随起伏（太阳在右前方 → 影子向左延展） ---- */
+  const shO=.9-bob*.012;
+  $('shadowMain').setAttribute('opacity',Math.max(.55,Math.min(1.1,shO)));
+  $('shadowMain').setAttribute('cx',748);
+  $('shadowMain').setAttribute('rx',300);
+  $('shadowR').setAttribute('opacity',Math.max(.25,.4-bob*.01));
+  $('shadowF').setAttribute('opacity',Math.max(.25,.4-bob*.01));
+
+  /* ---- 水面波光 / 雁阵 / 云影 / 扬尘 / 风掠线 ---- */
+  glitter.forEach((gl,i)=>{if((i&1)===((t*60|0)&1))gl.e.setAttribute('opacity',(.15+.55*Math.abs(Math.sin(t*gl.f+gl.ph))).toFixed(2));});
+  birdList.forEach(b=>{b.x-=(8+speed*3)*dt; if(b.x<-40)b.x=1680;
+    b.g.setAttribute('transform',`translate(${b.x.toFixed(1)} ${b.y.toFixed(1)}) scale(1 ${(0.55+0.45*Math.sin(t*5+b.ph)).toFixed(2)})`);});
+  dust.forEach(d=>{d.life-=dt;
+    if(d.life<=0&&speed>.7&&Math.random()<dt*8){d.life=.9;d.x=560+Math.random()*90;d.y=748+Math.random()*14;d.vx=-(90+Math.random()*120);d.vy=-(15+Math.random()*45);}
+    if(d.life>0){d.x+=d.vx*dt;d.y+=d.vy*dt;d.vy+=30*dt;
+      d.c.setAttribute('cx',d.x);d.c.setAttribute('cy',d.y);d.c.setAttribute('opacity',(.16*d.life/.9).toFixed(2));}
+    else d.c.setAttribute('opacity',0);});
+  streaks.forEach(s=>{s.x-=(v*1.7)*dt; if(s.x<-260)s.x=1750;
+    const o=Math.max(0,(speed-1.15))*.16;
+    s.l.setAttribute('x1',s.x);s.l.setAttribute('x2',s.x+150);s.l.setAttribute('opacity',o.toFixed(2));});
+
+  /* ---- 骨骼调试层 ---- */
+  if($('skel').getAttribute('visibility')!=='hidden'){
+    const pts=[[jN.hx,jN.hy],[jN.mx,jN.my],[jN.fx,jN.fy],[jF.hx,jF.hy],[jF.mx,jF.my],[jF.fx,jF.fy],[sx,sy],[w.mx,w.my],[G.grip[0],G.grip[1]]];
+    skel.lines[0].setAttribute('points',`${P(pts[0][0],pts[0][1])} ${P(pts[1][0],pts[1][1])} ${P(pts[2][0],pts[2][1])}`);
+    skel.lines[1].setAttribute('points',`${P(pts[3][0],pts[3][1])} ${P(pts[4][0],pts[4][1])} ${P(pts[5][0],pts[5][1])}`);
+    skel.lines[2].setAttribute('points',`${P(pts[6][0],pts[6][1])} ${P(pts[7][0],pts[7][1])} ${P(pts[8][0],pts[8][1])}`);
+    pts.forEach((p,i)=>{skel.dots[i].setAttribute('cx',p[0]);skel.dots[i].setAttribute('cy',p[1]);});
+  }
+}
+function frame(ts){
+  const dt=Math.min(.05,(ts-last)/1000||.016); last=ts;
+  if(!paused)update(dt);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* ===================== UI 交互 ===================== */
+const hud=$('hud');let hideTimer;
+function wake(){hud.classList.remove('dim');clearTimeout(hideTimer);hideTimer=setTimeout(()=>hud.classList.add('dim'),4200);}
+['mousemove','touchstart','keydown'].forEach(e=>addEventListener(e,wake,{passive:true}));wake();
+$('rngSpeed').addEventListener('input',e=>{speed=+e.target.value;refresh();});
+$('btnPlay').addEventListener('click',()=>{paused=!paused;$('btnPlay').textContent=paused?'▶':'⏸';});
+function setSpeed(s){speed=Math.max(.4,Math.min(2.2,s));$('rngSpeed').value=speed;refresh();}
+addEventListener('keydown',e=>{
+  if(e.code==='Space'){e.preventDefault();$('btnPlay').click();}
+  else if(e.key==='ArrowUp')setSpeed(speed+.1);
+  else if(e.key==='ArrowDown')setSpeed(speed-.1);
+  else if(e.key==='d'||e.key==='D'){const s=$('skel');s.setAttribute('visibility',s.getAttribute('visibility')==='hidden'?'visible':'hidden');}
+  else if(e.key==='h'||e.key==='H')hud.classList.toggle('dim');
+});
+function refresh(){
+  const v=G.v0*speed, wC=(v/G.rW)/G.gear;
+  $('kmh').textContent=(v*.028).toFixed(0);
+  $('rpm').textContent=(wC/TAU*60).toFixed(0);
+}
+refresh();
+</script>
+</body>
+</html>
